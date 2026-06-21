@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="VLADIMIR">
+<title>Вовины Котлы</title>
+<style>
+  /* System fonts only - no external dependencies */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: #000 !important;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Force black in all Safari/iOS modes */
+  :root { color-scheme: dark; background-color: #000; }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  }
+
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+
+  /* Landscape (StandBy-style) — dial stays centered, alarm overlay unaffected */
+  @media (orientation: landscape) {
+  }
+
+  canvas {
+    display: block;
+    touch-action: none;
+  }
+
+  .info-row {
+    margin-top: 22px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    z-index: 1;
+  }
+  .date-str {
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+    font-weight: 300;
+    font-size: 13px;
+    color: rgba(200,215,255,0.65);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    user-select: none;
+  }
+  .alarm-btn svg { color: inherit; }
+
+  /* Alarm */
+  .alarm-row {
+    position: absolute;
+    left: 50%;
+    top: 74%;
+    transform: translate(-50%, 0);
+    display: flex; align-items: center; gap: 10px; z-index: 2;
+  }
+  .alarm-display {
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+    font-weight: 100;
+    font-size: 28px;
+    color: rgba(200,215,255,0.45);
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.3s;
+  }
+  .alarm-display.active {
+    color: #6aa8ff;
+    text-shadow: 0 0 14px rgba(90,160,255,0.75);
+  }
+  .alarm-label {
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+    font-size: 9px;
+    color: rgba(200,215,255,0.5);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    user-select: none;
+  }
+  .alarm-col { display: flex; flex-direction: column; align-items: center; }
+  .alarm-btn {
+    background: none;
+    border: 1px solid rgba(200,215,255,0.3);
+    border-radius: 50%;
+    width: 32px; height: 32px;
+    color: rgba(200,215,255,0.6);
+    font-size: 16px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-appearance: none;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .alarm-btn:active { border-color: #2050cc; color: #2050cc; }
+  .alarm-btn.bell-active {
+    border-color: #e83030;
+    color: #ff4040;
+    text-shadow: 0 0 10px rgba(255,60,60,0.7);
+  }
+  .alarm-btn.bell-active svg {
+    filter: drop-shadow(0 0 4px rgba(255,60,60,0.8));
+  }
+
+  /* Modal */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,5,0.88);
+    z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal {
+    background: #080c18;
+    border: 1px solid rgba(80,120,255,0.1);
+    border-radius: 20px;
+    padding: 32px 28px;
+    display: flex; flex-direction: column; align-items: center; gap: 20px;
+    width: min(320px, 88vw);
+  }
+  .modal h2 {
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+    font-weight: 300; font-size: 11px;
+    letter-spacing: 0.22em; text-transform: uppercase;
+    color: rgba(180,200,255,0.35);
+  }
+  .time-picker { display: flex; align-items: center; gap: 8px; }
+  .picker-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .picker-val {
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; font-weight: 100; font-size: 42px;
+    color: #c8d8ff; letter-spacing: -0.03em;
+    width: 64px; text-align: center; user-select: none;
+  }
+  .picker-btn {
+    background: none; border: none;
+    color: rgba(180,200,255,0.3); font-size: 20px;
+    cursor: pointer; padding: 4px 12px;
+    -webkit-appearance: none; transition: color 0.2s;
+  }
+  .picker-btn:active { color: #2050cc; }
+  .picker-sep {
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; font-weight: 100; font-size: 36px;
+    color: #2050cc; margin-bottom: 4px;
+  }
+  .modal-actions { display: flex; gap: 12px; width: 100%; }
+  .btn-cancel, .btn-set {
+    flex: 1; padding: 12px; border-radius: 10px; border: none;
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; font-size: 14px;
+    letter-spacing: 0.06em; cursor: pointer; -webkit-appearance: none;
+  }
+  .btn-cancel { background: rgba(255,255,255,0.04); color: rgba(180,200,255,0.35); }
+  .btn-set { background: #1a3a8b; color: #fff; }
+  .btn-set:active { opacity: 0.8; }
+
+  /* Ring */
+  .ring-overlay {
+    position: fixed; inset: 0;
+    background: radial-gradient(ellipse at center, #1a0606 0%, #060202 75%, #000 100%);
+    z-index: 20;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 24px;
+    opacity: 0; pointer-events: none; transition: opacity 0.4s;
+  }
+  .ring-overlay.active { opacity: 1; pointer-events: all; }
+  /* Dim the clock face completely while the alarm rings */
+  body.ringing .wrap { opacity: 0.06; transition: opacity 0.4s; }
+  .ring-text {
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; font-weight: 100;
+    font-size: min(44vw, 42vh); line-height: 0.9; color: #e0e8ff; letter-spacing: -0.04em;
+    text-shadow: 0 0 50px rgba(90,160,255,0.55);
+  }
+  .ring-label {
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; font-size: 11px;
+    letter-spacing: 0.22em; text-transform: uppercase; color: #2050cc;
+  }
+  .btn-dismiss {
+    margin-top: 16px; padding: 14px 40px;
+    background: none; border: 1px solid #2050cc;
+    border-radius: 50px; color: #2050cc;
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+    font-size: 13px; letter-spacing: 0.14em; cursor: pointer; -webkit-appearance: none;
+  }
+
+  body.dimmed canvas { opacity: 0.12; }
+  body.dimmed .info-row, body.dimmed .alarm-row { opacity: 0.12; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<canvas id="dial"></canvas>
+
+<div class="alarm-row">
+  <button class="alarm-btn" id="bellBtn" onclick="openAlarm()">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+  </button>
+  <div class="alarm-col">
+    <div class="alarm-display" id="alarmDisplay" onclick="openAlarm()">--:--</div>
+    <div class="alarm-label" id="alarmLabel">будильник</div>
+  </div>
+  <button class="alarm-btn" id="alarmToggle" onclick="toggleAlarm()" style="display:none">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+  </button>
+</div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h2>Установить будильник</h2>
+    <div class="time-picker">
+      <div class="picker-col">
+        <button class="picker-btn" onclick="adjAlarm('h',1)">▲</button>
+        <div class="picker-val" id="pHH">07</div>
+        <button class="picker-btn" onclick="adjAlarm('h',-1)">▼</button>
+      </div>
+      <div class="picker-sep">:</div>
+      <div class="picker-col">
+        <button class="picker-btn" onclick="adjAlarm('m',1)">▲</button>
+        <div class="picker-val" id="pMM">00</div>
+        <button class="picker-btn" onclick="adjAlarm('m',-1)">▼</button>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeAlarm()">Отмена</button>
+      <button class="btn-set" onclick="setAlarm()">Установить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ring -->
+<audio id="ringAudio" src="ring.mp3" loop preload="auto"></audio>
+<div class="ring-overlay" id="ringOverlay">
+  <div class="ring-label">будильник</div>
+  <div class="ring-text" id="ringTime">--:--</div>
+  <button class="btn-dismiss" onclick="dismissAlarm()">Отключить</button>
+</div>
+
+<script>
+window.addEventListener('error', function(e) {
+  const div = document.createElement('div');
+  div.style.position = 'fixed';
+  div.style.top = '0';
+  div.style.left = '0';
+  div.style.right = '0';
+  div.style.zIndex = '9999';
+  div.style.background = '#400';
+  div.style.color = '#fff';
+  div.style.fontSize = '11px';
+  div.style.fontFamily = 'monospace';
+  div.style.padding = '8px';
+  div.style.whiteSpace = 'pre-wrap';
+  div.textContent = 'ERROR: ' + e.message + ' @ ' + (e.filename||'') + ':' + e.lineno + ':' + e.colno;
+  document.body.appendChild(div);
+});
+</script>
+<script>
+// ── Global alarm state & functions (must be global for onclick attributes) ──
+const pad = n => String(n).padStart(2,'0');
+let alarmH = 7, alarmM = 0, alarmSet = false, alarmFired = false;
+let ringInterval = null;
+
+function openAlarm() {
+  document.getElementById('pHH').textContent = pad(alarmH);
+  document.getElementById('pMM').textContent = pad(alarmM);
+  document.getElementById('modal').classList.add('open');
+}
+function closeAlarm() { document.getElementById('modal').classList.remove('open'); }
+function adjAlarm(unit, delta) {
+  if (unit==='h') alarmH = (alarmH+delta+24)%24;
+  else alarmM = (alarmM+delta+60)%60;
+  document.getElementById('pHH').textContent = pad(alarmH);
+  document.getElementById('pMM').textContent = pad(alarmM);
+}
+function setAlarm() {
+  // Unlock audio on user gesture
+  const audio = document.getElementById('ringAudio');
+  if (audio) { audio.load(); }
+  alarmSet = true; alarmFired = false;
+  document.getElementById('alarmDisplay').textContent = pad(alarmH)+':'+pad(alarmM);
+  document.getElementById('alarmDisplay').classList.add('active');
+  document.getElementById('alarmToggle').style.display = 'flex';
+  document.getElementById('alarmLabel').textContent = 'будильник ✓';
+  document.getElementById('bellBtn').classList.add('bell-active');
+  closeAlarm();
+}
+function toggleAlarm() {
+  alarmSet = false;
+  document.getElementById('alarmDisplay').textContent = '--:--';
+  document.getElementById('alarmDisplay').classList.remove('active');
+  document.getElementById('alarmToggle').style.display = 'none';
+  document.getElementById('alarmLabel').textContent = 'будильник';
+  document.getElementById('bellBtn').classList.remove('bell-active');
+  dismissAlarm();
+}
+function ring() {
+  document.getElementById('ringTime').textContent = pad(alarmH)+':'+pad(alarmM);
+  document.getElementById('ringOverlay').classList.add('active');
+  document.body.classList.add('ringing');
+  const audio = document.getElementById('ringAudio');
+  if (audio) { audio.currentTime = 0; audio.play().catch(()=>{}); }
+  if (navigator.vibrate) navigator.vibrate([500,200,500,200,500,200,500]);
+}
+function dismissAlarm() {
+  document.getElementById('ringOverlay').classList.remove('active');
+  document.body.classList.remove('ringing');
+  const audio = document.getElementById('ringAudio');
+  if (audio) { audio.pause(); audio.currentTime = 0; }
+  clearInterval(ringInterval);
+  if (navigator.vibrate) navigator.vibrate(0);
+}
+
+// Alarm check — runs every 500ms
+setInterval(() => {
+  if (!alarmSet || alarmFired) return;
+  const now = new Date();
+  if (now.getHours()===alarmH && now.getMinutes()===alarmM && now.getSeconds()<5) {
+    alarmFired = true; ring();
+  }
+  if (!(now.getHours()===alarmH && now.getMinutes()===alarmM)) alarmFired = false;
+}, 500);
+</script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+const canvas = document.getElementById('dial');
+const ctx = canvas.getContext('2d');
+
+let SIZE, CX, CY, R;
+const DPR = window.devicePixelRatio || 1;
+
+function resize() {
+  const vw = window.innerWidth || document.documentElement.clientWidth || 375;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 667;
+  const isLandscape = vw > vh;
+
+  let available;
+  if (isLandscape) {
+    available = Math.min(vh * 0.86, vw * 0.55);
+  } else {
+    available = Math.min(vw, vh * 0.62);
+  }
+
+  // Safety fallback: if computed size is invalid (0 or NaN), use a sane default
+  if (!available || available <= 0 || Number.isNaN(available)) {
+    available = 320;
+  }
+
+  SIZE = Math.floor(available * 0.92);
+
+  canvas.style.width  = SIZE + 'px';
+  canvas.style.height = SIZE + 'px';
+  canvas.width  = SIZE * DPR;
+  canvas.height = SIZE * DPR;
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  CX = SIZE / 2;
+  CY = SIZE / 2;
+  R  = SIZE / 2 - 4;
+}
+
+resize();
+window.addEventListener('resize', () => { resize(); drawDial(); });
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => { resize(); drawDial(); }, 150);
+});
+window.addEventListener('load', () => { resize(); drawDial(); });
+// Extra safety pass for PWA/home-screen launch where viewport may not be ready immediately
+setTimeout(() => { resize(); drawDial(); }, 50);
+setTimeout(() => { resize(); drawDial(); }, 300);
+
+// ── Draw ─────────────────────────────────────────────────────────────
+function drawDial() {
+  ctx.clearRect(0, 0, SIZE, SIZE);
+
+  const now = new Date();
+  const h = now.getHours() % 12;
+  const m = now.getMinutes();
+  const s = now.getSeconds();
+  const ms = now.getMilliseconds();
+
+  // Deep blue-black background
+  const bgGrad = ctx.createRadialGradient(CX, CY, 0, CX, CY, R);
+  bgGrad.addColorStop(0,   '#050c1f');
+  bgGrad.addColorStop(0.6, '#03091a');
+  bgGrad.addColorStop(1,   '#010510');
+  ctx.beginPath();
+  ctx.arc(CX, CY, R, 0, Math.PI * 2);
+  ctx.fillStyle = bgGrad;
+  ctx.fill();
+
+  // Subtle blue rim glow
+  const rimGrad = ctx.createRadialGradient(CX, CY, R * 0.88, CX, CY, R);
+  rimGrad.addColorStop(0, 'transparent');
+  rimGrad.addColorStop(1, 'rgba(40,80,180,0.18)');
+  ctx.beginPath();
+  ctx.arc(CX, CY, R, 0, Math.PI * 2);
+  ctx.fillStyle = rimGrad;
+  ctx.fill();
+
+  // Thin outer ring
+  ctx.beginPath();
+  ctx.arc(CX, CY, R, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(60,100,200,0.2)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  // ── Name inscription ────────────────────────────────────────────────
+  ctx.save();
+  const nameFontSize = Math.max(Math.round(R * 0.085), 8);
+  ctx.font = `100 ${nameFontSize}px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif`;
+  ctx.fillStyle = 'rgba(160,195,255,0.28)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.letterSpacing = '0.22em';
+  // Draw with manual letter spacing for wide kerning
+  const name = 'В Л А Д И М И Р';
+  ctx.fillText(name, CX, CY + R * 0.36);
+  // Thin underline
+  const tw = ctx.measureText(name).width;
+  ctx.beginPath();
+  ctx.moveTo(CX - tw * 0.4, CY + R * 0.36 + nameFontSize * 0.9);
+  ctx.lineTo(CX + tw * 0.4, CY + R * 0.36 + nameFontSize * 0.9);
+  ctx.strokeStyle = 'rgba(80,130,255,0.18)';
+  ctx.lineWidth = 0.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // ── Outer blue halo ring (ореол) around the whole dial ────────────
+  ctx.save();
+  const haloGrad = ctx.createRadialGradient(CX, CY, R * 0.80, CX, CY, R);
+  haloGrad.addColorStop(0,   'rgba(50,110,255,0)');
+  haloGrad.addColorStop(0.70,'rgba(55,120,255,0.12)');
+  haloGrad.addColorStop(1,   'rgba(80,150,255,0.28)');
+  ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI * 2);
+  ctx.fillStyle = haloGrad; ctx.fill();
+  // Inner bright blue glowing ring
+  ctx.beginPath(); ctx.arc(CX, CY, R - 1.5, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(70,140,255,0.92)';
+  ctx.lineWidth = 2.4;
+  ctx.shadowColor = 'rgba(70,140,255,0.95)'; ctx.shadowBlur = 16;
+  ctx.stroke(); ctx.shadowBlur = 0;
+  // Second outer ring — lighter sky-blue, wider gap
+  ctx.beginPath(); ctx.arc(CX, CY, R + 4.5, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(110,185,255,0.55)';
+  ctx.lineWidth = 1.2;
+  ctx.shadowColor = 'rgba(120,200,255,0.7)'; ctx.shadowBlur = 10;
+  ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.restore();
+
+  // ── Tick marks: ALL 60 divisions, 4 main (12/3/6/9) thicker ──────
+  for (let i = 0; i < 60; i++) {
+    const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
+    const isMain = (i % 15 === 0);   // 12, 3, 6, 9
+    const isHour = (i % 5 === 0);    // every hour
+
+    let tickLen, lw, color, cap;
+    if (isMain) {
+      tickLen = R * 0.105; lw = 3.8; color = 'rgba(95,165,255,1)'; cap = 'round';
+    } else if (isHour) {
+      tickLen = R * 0.075; lw = 2.0; color = 'rgba(75,135,255,0.85)'; cap = 'round';
+    } else {
+      tickLen = R * 0.035; lw = 0.9; color = 'rgba(60,115,215,0.5)'; cap = 'butt';
+    }
+
+    const outerR = R - 4;
+    const innerR = outerR - tickLen;
+    const ox = CX + Math.cos(angle) * outerR;
+    const oy = CY + Math.sin(angle) * outerR;
+    const ix = CX + Math.cos(angle) * innerR;
+    const iy = CY + Math.sin(angle) * innerR;
+
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(ix, iy);
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = color;
+    ctx.lineCap = cap;
+    if (isMain) {
+      ctx.shadowColor = 'rgba(80,150,255,0.85)';
+      ctx.shadowBlur = 7;
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  // ── Smooth angles ───────────────────────────────────────────────
+  const secFrac  = s + ms / 1000;
+  const minFrac  = m + secFrac / 60;
+  const hourFrac = h + minFrac / 60;
+
+  const secAngle  = (secFrac  / 60)  * Math.PI * 2 - Math.PI / 2;
+  const minAngle  = (minFrac  / 60)  * Math.PI * 2 - Math.PI / 2;
+  const hourAngle = (hourFrac / 12)  * Math.PI * 2 - Math.PI / 2;
+
+  // ── Sub-dials (chronograph style) ───────────────────────────────────
+  // Days: ПН at top (index 0), going clockwise: ПН ВТ СР ЧТ ПТ СБ ВС
+  const DAYS_SHORT   = ['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'];
+  // JS getDay(): 0=Sun,1=Mon...6=Sat → remap to our order (ПН=0...ВС=6)
+  const dayJS = now.getDay(); // 0=Sun
+  const dayIdx = dayJS === 0 ? 6 : dayJS - 1; // Mon=0 ... Sun=6
+  const MONTHS_SHORT = ['ЯНВ','ФЕВ','МАР','АПР','МАЙ','ИЮН','ИЮЛ','АВГ','СЕН','ОКТ','НОЯ','ДЕК'];
+  const subR  = R * 0.200;
+  const subCY = CY - R * 0.44;
+  const subCX_L = CX - R * 0.46;
+  const subCX_R = CX + R * 0.46;
+
+  function drawSubDial(scx, scy, divisions, activeIdx, centerLabel) {
+    ctx.save();
+
+    // ── Face: very dark with subtle radial gradient ──
+    const sbg = ctx.createRadialGradient(scx, scy - subR*0.15, 0, scx, scy, subR);
+    sbg.addColorStop(0, '#1a1e2a');
+    sbg.addColorStop(0.5, '#0d1018');
+    sbg.addColorStop(1, '#060810');
+    ctx.beginPath(); ctx.arc(scx, scy, subR, 0, Math.PI*2);
+    ctx.fillStyle = sbg; ctx.fill();
+
+    // ── Subtle dot/hex texture overlay ──
+    ctx.save();
+    ctx.globalAlpha = 0.06;
+    for (let tx = scx - subR; tx < scx + subR; tx += 5) {
+      for (let ty = scy - subR; ty < scy + subR; ty += 5) {
+        if ((tx-scx)**2 + (ty-scy)**2 < (subR*0.92)**2) {
+          ctx.beginPath(); ctx.arc(tx, ty, 0.8, 0, Math.PI*2);
+          ctx.fillStyle = '#8090c0'; ctx.fill();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // ── Outer ring — beveled border + blue halo glow ──
+    // Halo glow (drawn first, behind border)
+    ctx.save();
+    ctx.beginPath(); ctx.arc(scx, scy, subR + 3.5, 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(80,150,255,0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.shadowColor = 'rgba(90,160,255,0.8)';
+    ctx.shadowBlur = 10;
+    ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.restore();
+    // Dark outer edge
+    ctx.beginPath(); ctx.arc(scx, scy, subR, 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(10,15,30,0.9)'; ctx.lineWidth = 2.5; ctx.stroke();
+    // Inner blue glowing ring
+    ctx.beginPath(); ctx.arc(scx, scy, subR - 1, 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(60,120,255,0.65)';
+    ctx.lineWidth = 0.9;
+    ctx.shadowColor = 'rgba(70,140,255,0.7)'; ctx.shadowBlur = 6;
+    ctx.stroke(); ctx.shadowBlur = 0;
+    // Top highlight (light from top-left)
+    ctx.save();
+    ctx.beginPath(); ctx.arc(scx, scy, subR, Math.PI*1.1, Math.PI*1.9);
+    ctx.strokeStyle = 'rgba(180,200,255,0.18)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
+
+    // ── Tick marks ONLY — no labels ──
+    const minorPerMajor = divisions === 7 ? 3 : 4; // between major ticks
+    const totalTicks = divisions * minorPerMajor;
+    for (let i = 0; i < totalTicks; i++) {
+      const ang = -Math.PI/2 + (i / totalTicks) * Math.PI * 2;
+      const isMajor = (i % minorPerMajor === 0);
+      const isActive = isMajor && (i / minorPerMajor === activeIdx);
+      const tickLen = isMajor ? subR * 0.22 : subR * 0.10;
+      const outer = subR - 2;
+      const inner = outer - tickLen;
+      ctx.beginPath();
+      ctx.moveTo(scx + Math.cos(ang)*outer, scy + Math.sin(ang)*outer);
+      ctx.lineTo(scx + Math.cos(ang)*inner, scy + Math.sin(ang)*inner);
+      if (isActive) {
+        ctx.strokeStyle = 'rgba(220,235,255,0.95)';
+        ctx.lineWidth = 1.6;
+      } else if (isMajor) {
+        ctx.strokeStyle = 'rgba(140,160,210,0.60)';
+        ctx.lineWidth = 1.1;
+      } else {
+        ctx.strokeStyle = 'rgba(80,100,160,0.30)';
+        ctx.lineWidth = 0.5;
+      }
+      ctx.stroke();
+    }
+
+    // ── Needle — silver faceted hand ──
+    const needleAng = -Math.PI/2 + (activeIdx / divisions) * Math.PI * 2;
+    const needleLen = subR * 0.68;
+    const tailLen   = subR * 0.18;
+    const cos = Math.cos(needleAng), sin = Math.sin(needleAng);
+    const perp = needleAng + Math.PI/2;
+    const pc = Math.cos(perp), ps = Math.sin(perp);
+    const bw = 1.4; // base half-width
+
+    // Needle shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 4;
+    // Main needle body (tapered polygon)
+    ctx.beginPath();
+    ctx.moveTo(scx - cos*tailLen + pc*bw*0.5, scy - sin*tailLen + ps*bw*0.5);
+    ctx.lineTo(scx - cos*tailLen - pc*bw*0.5, scy - sin*tailLen - ps*bw*0.5);
+    ctx.lineTo(scx + cos*needleLen*0.15 - pc*bw, scy + sin*needleLen*0.15 - ps*bw);
+    ctx.lineTo(scx + cos*needleLen, scy + sin*needleLen);
+    ctx.lineTo(scx + cos*needleLen*0.15 + pc*bw, scy + sin*needleLen*0.15 + ps*bw);
+    ctx.closePath();
+    // Silver gradient fill
+    const ng = ctx.createLinearGradient(
+      scx + pc*bw*2, scy + ps*bw*2,
+      scx - pc*bw*2, scy - ps*bw*2
+    );
+    ng.addColorStop(0,   'rgba(220,230,255,0.98)');
+    ng.addColorStop(0.4, 'rgba(160,175,210,0.90)');
+    ng.addColorStop(0.6, 'rgba(200,215,250,0.95)');
+    ng.addColorStop(1,   'rgba(120,135,180,0.80)');
+    ctx.fillStyle = ng; ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+
+    // Needle edge line (sharp facet)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(scx + cos*needleLen*0.15 + pc*bw, scy + sin*needleLen*0.15 + ps*bw);
+    ctx.lineTo(scx + cos*needleLen, scy + sin*needleLen);
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 0.5; ctx.stroke();
+    ctx.restore();
+
+    // ── Center screw ──
+    ctx.save();
+    const scrGrad = ctx.createRadialGradient(scx-0.5, scy-0.5, 0, scx, scy, subR*0.10);
+    scrGrad.addColorStop(0, '#d0d8f0');
+    scrGrad.addColorStop(0.5, '#808aa0');
+    scrGrad.addColorStop(1, '#2a2e3a');
+    ctx.beginPath(); ctx.arc(scx, scy, subR*0.10, 0, Math.PI*2);
+    ctx.fillStyle = scrGrad; ctx.fill();
+    ctx.beginPath(); ctx.arc(scx, scy, subR*0.10, 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(40,50,80,0.5)'; ctx.lineWidth = 0.5; ctx.stroke();
+    // Screw slot
+    ctx.beginPath();
+    ctx.moveTo(scx - subR*0.06, scy); ctx.lineTo(scx + subR*0.06, scy);
+    ctx.strokeStyle = 'rgba(30,40,60,0.7)'; ctx.lineWidth = 0.9; ctx.stroke();
+    ctx.restore();
+
+    // ── Label in center (current value) ──
+    const lf = Math.max(Math.round(subR * 0.28), 5);
+    ctx.font = `300 ${lf}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    ctx.fillStyle = 'rgba(180,200,255,0.55)';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(centerLabel, scx, scy + subR*0.42);
+
+    ctx.restore();
+  }
+
+  drawSubDial(subCX_L, subCY, 7,  dayIdx,          DAYS_SHORT[dayIdx]);
+  drawSubDial(subCX_R, subCY, 12, now.getMonth(), MONTHS_SHORT[now.getMonth()]);
+
+  // ── Hour hand — tapered spear shape ─────────────────────────────
+  drawHand(hourAngle, R * 0.52, R * 0.10, 6.5, 0.8, 'rgba(200,215,255,0.95)');
+
+  // ── Minute hand — longer, thinner ───────────────────────────────
+  drawHand(minAngle, R * 0.78, R * 0.12, 4.5, 0.5, 'rgba(200,215,255,0.88)');
+
+  // ── Second hand light trail (fixed-length solid arc: 15 minute-ticks = 90°) ──
+  const tipR = R * 0.88;
+  const tailR = R * 0.18;
+  const TRAIL_SPAN = (15 / 60) * Math.PI * 2; // 90 degrees in radians
+  const TRAIL_STEPS = 48; // resolution of the filled wedge
+
+  ctx.save();
+  for (let i = 0; i < TRAIL_STEPS; i++) {
+    const frac0 = i / TRAIL_STEPS;
+    const frac1 = (i + 1) / TRAIL_STEPS;
+    const ang0 = secAngle - frac0 * TRAIL_SPAN;
+    const ang1 = secAngle - frac1 * TRAIL_SPAN;
+
+    // Fade-out toward the far end of the trail
+    const lifeFrac0 = 1 - frac0;
+    const lifeFrac1 = 1 - frac1;
+
+    const tx0 = CX + Math.cos(ang0) * tipR, ty0 = CY + Math.sin(ang0) * tipR;
+    const tx1 = CX + Math.cos(ang1) * tipR, ty1 = CY + Math.sin(ang1) * tipR;
+    const bx0 = CX - Math.cos(ang0) * tailR, by0 = CY - Math.sin(ang0) * tailR;
+    const bx1 = CX - Math.cos(ang1) * tailR, by1 = CY - Math.sin(ang1) * tailR;
+
+    // Solid quad segment (radial line from tail to tip) — together they form one continuous filled wedge
+    ctx.beginPath();
+    ctx.moveTo(bx0, by0);
+    ctx.lineTo(tx0, ty0);
+    ctx.lineTo(tx1, ty1);
+    ctx.lineTo(bx1, by1);
+    ctx.closePath();
+
+    const alphaAvg = Math.pow((lifeFrac0 + lifeFrac1) / 2, 1.7) * 0.42;
+    ctx.fillStyle = `rgba(90,150,255,${alphaAvg})`;
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // ── Second hand — ultra thin red needle ─────────────────────────
+  // Tail
+  ctx.beginPath();
+  ctx.moveTo(CX, CY);
+  const stx = CX + Math.cos(secAngle + Math.PI) * R * 0.18;
+  const sty = CY + Math.sin(secAngle + Math.PI) * R * 0.18;
+  ctx.lineTo(stx, sty);
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = 'rgba(30,70,200,0.7)';
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  // Needle
+  const sex = CX + Math.cos(secAngle) * R * 0.88;
+  const sey = CY + Math.sin(secAngle) * R * 0.88;
+  ctx.beginPath();
+  ctx.moveTo(CX, CY);
+  ctx.lineTo(sex, sey);
+  ctx.lineWidth = 0.7;
+  ctx.strokeStyle = 'rgba(40,90,230,0.9)';
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Center jewel
+  ctx.beginPath();
+  ctx.arc(CX, CY, 2.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#2050cc';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(CX, CY, 1, 0, Math.PI * 2);
+  ctx.fillStyle = '#6090ff';
+  ctx.fill();
+
+  // ── Hour digit at the position of the corresponding tick mark ────
+  const totalMin = now.getHours() * 60 + now.getMinutes();
+  const nearestHour = Math.round(totalMin / 60) % 12 || 12;
+
+  // Angle of that hour's tick mark (12 at top, clockwise)
+  const tickIndex = nearestHour % 12; // 12 -> 0
+  const tickAngle = (tickIndex / 12) * Math.PI * 2 - Math.PI / 2;
+
+  // Distance matching the tick marks (midpoint of tick line)
+  const labelDist = R - R * 0.07; // roughly where hour ticks sit
+  const lx = CX + Math.cos(tickAngle) * labelDist;
+  const ly = CY + Math.sin(tickAngle) * labelDist;
+  const fontSize = Math.round(R * 0.13);
+
+  // Soft dark halo behind digit (covers the tick mark at this position)
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(lx, ly, fontSize * 0.95, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(3,7,22,0.85)';
+  ctx.fill();
+  ctx.restore();
+
+  // Digit
+  ctx.save();
+  ctx.font = `100 ${fontSize}px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif`;
+  ctx.fillStyle = 'rgba(210,225,255,0.90)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(nearestHour), lx, ly);
+  ctx.restore();
+
+  // ── Date window at 3 o'clock ──────────────────────────────────────
+  const dateNum = now.getDate();
+  const dateFontSize = Math.max(Math.round(R * 0.105), 9);
+  const winW = dateFontSize * 2.0;
+  const winH = dateFontSize * 1.55;
+  // Position: 3 o'clock, at ~68% radius
+  const winX = CX + R * 0.68 - winW / 2;
+  const winY = CY - winH / 2;
+  const rad = 3; // corner radius
+
+  ctx.save();
+  // Dark recessed background
+  ctx.beginPath();
+  ctx.moveTo(winX + rad, winY);
+  ctx.lineTo(winX + winW - rad, winY);
+  ctx.arcTo(winX + winW, winY, winX + winW, winY + rad, rad);
+  ctx.lineTo(winX + winW, winY + winH - rad);
+  ctx.arcTo(winX + winW, winY + winH, winX + winW - rad, winY + winH, rad);
+  ctx.lineTo(winX + rad, winY + winH);
+  ctx.arcTo(winX, winY + winH, winX, winY + winH - rad, rad);
+  ctx.lineTo(winX, winY + rad);
+  ctx.arcTo(winX, winY, winX + rad, winY, rad);
+  ctx.closePath();
+  // Fill: slightly lighter than dial, like real date window
+  ctx.fillStyle = 'rgba(8,16,40,0.92)';
+  ctx.fill();
+  // Inner shadow / depth
+  ctx.strokeStyle = 'rgba(30,60,180,0.35)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  // Thin bright top-left highlight (beveled glass effect)
+  ctx.beginPath();
+  ctx.moveTo(winX + rad, winY + 0.5);
+  ctx.lineTo(winX + winW - rad, winY + 0.5);
+  ctx.strokeStyle = 'rgba(120,160,255,0.22)';
+  ctx.lineWidth = 0.6;
+  ctx.stroke();
+
+  // Date number
+  ctx.font = `300 ${dateFontSize}px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif`;
+  ctx.fillStyle = 'rgba(220,232,255,0.92)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(dateNum), winX + winW / 2, winY + winH / 2 + 0.5);
+  ctx.restore();
+}
+
+// Tapered hand using a polygon (wide at base, needle-thin at tip and tail)
+function drawHand(angle, length, tailLen, baseWidth, tipWidth, color) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const perp = angle + Math.PI / 2;
+  const pc = Math.cos(perp);
+  const ps = Math.sin(perp);
+
+  // Tip point
+  const tx = CX + cos * length;
+  const ty = CY + sin * length;
+  // Tail point
+  const bx = CX - cos * tailLen;
+  const by = CY - sin * tailLen;
+
+  // Widen at 25% from base
+  const wax = CX + cos * length * 0.15;
+  const way = CY + sin * length * 0.15;
+
+  ctx.beginPath();
+  // Start at tail
+  ctx.moveTo(bx + pc * tipWidth * 0.5, by + ps * tipWidth * 0.5);
+  ctx.lineTo(bx - pc * tipWidth * 0.5, by - ps * tipWidth * 0.5);
+  // Widen to base
+  ctx.lineTo(wax - pc * baseWidth, way - ps * baseWidth);
+  // Taper to tip
+  ctx.lineTo(tx + pc * tipWidth * 0.3, ty + ps * tipWidth * 0.3);
+  ctx.lineTo(tx - pc * tipWidth * 0.3, ty - ps * tipWidth * 0.3);
+  ctx.lineTo(wax + pc * baseWidth, way + ps * baseWidth);
+  ctx.closePath();
+
+  ctx.fillStyle = color;
+  ctx.shadowColor = 'rgba(160,190,255,0.25)';
+  ctx.shadowBlur = 6;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+// ── Animation loop ───────────────────────────────────────────────────
+function loop() { drawDial(); requestAnimationFrame(loop); }
+loop();
+
+// ── Alarm check is now global (above DOMContentLoaded) ───────────────
+
+// ── Dim on inactivity ────────────────────────────────────────────────
+let dimTimer;
+document.body.addEventListener('click', () => {
+  document.body.classList.remove('dimmed');
+  clearTimeout(dimTimer);
+  dimTimer = setTimeout(() => document.body.classList.add('dimmed'), 65000);
+});
+dimTimer = setTimeout(() => document.body.classList.add('dimmed'), 65000);
+
+// ── Wake Lock ────────────────────────────────────────────────────────
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch(e) {}
+}
+keepAwake();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') keepAwake();
+});
+}); // end DOMContentLoaded
+</script>
+</body>
+</html>
